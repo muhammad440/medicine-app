@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Medicine Stock Tracker</title>
+  <meta name="theme-color" content="#0f766e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f766e; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+    body { display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; }
+    #app { flex: 1; width: 100%; border: 0; background: #f1f5f7; display: block; }
+    .bar { display: none; align-items: center; gap: 10px; padding: 8px 12px; background: #115e59; color: #fff; font-size: 14px; }
+    .bar.show { display: flex; }
+    .bar span { flex: 1; }
+    .bar button { border: 0; border-radius: 8px; padding: 9px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+    #installBtn { background: #fff; color: #115e59; }
+    #hideBar { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.5); }
+    #offline { display: none; position: fixed; inset: 0; z-index: 10; background: rgba(15,118,110,.96); color: #fff;
+               align-items: center; justify-content: center; text-align: center; padding: 24px; }
+    #offline.show { display: flex; }
+    #offline div { max-width: 360px; font-size: 17px; line-height: 1.5; }
+    #offline strong { display: block; font-size: 22px; margin-bottom: 8px; }
+    #manual { display: none; padding: 10px 12px; background: #e6f4f2; color: #115e59; font-size: 14px; }
+    #manual.show { display: block; }
+  </style>
+</head>
+<body>
+  <div id="installBar" class="bar" role="region" aria-label="Install app">
+    <span>Install this app on your phone.</span>
+    <button id="installBtn" type="button">Install App</button>
+    <button id="hideBar" type="button" aria-label="Hide">Hide</button>
+  </div>
+  <div id="manual">To install: open the browser menu (&#8942;) and tap <b>Install app</b> or <b>Add to Home screen</b>.</div>
+
+  <iframe id="app" title="Medicine Stock and Expiry Tracker" allow="camera; clipboard-write"></iframe>
+
+  <div id="offline" role="alert">
+    <div><strong>No internet connection</strong>
+    Sales and stock changes cannot be saved while you are offline. Nothing has been recorded. Please reconnect and try again.</div>
+  </div>
+
+<script>
+(function () {
+  // ===== SET THIS ONE LINE: the Web app URL from Apps Script (Deploy > Manage deployments) =====
+  var APP_URL = 'https://script.google.com/macros/s/AKfycbyAVBD3wC2vn4E2NKiZT-fmoNvS-SXcilQCpuC7nOVjAT5-zCQWMBfAOfvFjR3BEWB7rQ/exec';
+  // ==============================================================================================
+
+  var frame = document.getElementById('app');
+  var offline = document.getElementById('offline');
+
+  // Pass through only the two values the app understands (?barcode=... and ?page=sell|register)
+  function buildSrc() {
+    var out = APP_URL, q = [], p = new URLSearchParams(location.search);
+    var b = p.get('barcode'), pg = p.get('page');
+    if (b) q.push('barcode=' + encodeURIComponent(b));
+    if (pg === 'sell' || pg === 'register') q.push('page=' + pg);
+    return q.length ? out + (out.indexOf('?') === -1 ? '?' : '&') + q.join('&') : out;
+  }
+
+  if (/^https:\/\/script\.google\.com\//.test(APP_URL)) { frame.src = buildSrc(); }
+  else { document.body.insertAdjacentHTML('afterbegin', '<p style="color:#fff;padding:16px">Setup needed: open index.html and set APP_URL to your Apps Script Web app URL.</p>'); }
+
+  function showOffline() { offline.classList.toggle('show', !navigator.onLine); }
+  window.addEventListener('online', function () { showOffline(); if (frame.src) { /* keep the user where they were */ } });
+  window.addEventListener('offline', showOffline);
+  showOffline();
+
+  // Install button
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  var bar = document.getElementById('installBar'), manual = document.getElementById('manual'), deferred = null;
+  if (!standalone) {
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; bar.classList.add('show'); manual.classList.remove('show'); });
+    // Browsers that never fire the prompt: show the manual hint instead
+    setTimeout(function () { if (!deferred && !standalone) manual.classList.add('show'); }, 4000);
+  }
+  document.getElementById('installBtn').addEventListener('click', function () {
+    if (!deferred) return;
+    deferred.prompt();
+    deferred.userChoice.then(function () { deferred = null; bar.classList.remove('show'); });
+  });
+  document.getElementById('hideBar').addEventListener('click', function () { bar.classList.remove('show'); manual.classList.remove('show'); });
+  window.addEventListener('appinstalled', function () { bar.classList.remove('show'); manual.classList.remove('show'); deferred = null; });
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
+</script>
+</body>
+</html>
